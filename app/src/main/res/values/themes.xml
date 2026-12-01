@@ -22,6 +22,8 @@
         <item name="colorOutline">#757575</item>
         <item name="android:colorAccent">#81C784</item>
         <item name="android:windowBackground">#121212</item>
+        <item name="android:windowSplashScreenBackground">#121212</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="android:statusBarColor">#212121</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">#121212</item>

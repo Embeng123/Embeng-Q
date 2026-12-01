@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 108 108">
 <title>Embeng-Q VPN icon</title>
   <rect width="108" height="108" fill="#121212"/>
-  <circle cx="54" cy="54" r="26" fill="none" stroke="#81C784" stroke-width="10"/>
-  <line x1="68" y1="68" x2="80" y2="82" stroke="#81C784" stroke-width="10" stroke-linecap="round"/>
+  <path fill="#81C784" fill-rule="evenodd" d="M54,24 A30,30 0 1,1 54,84 A30,30 0 1,1 54,24 Z M54,37 A17,17 0 1,1 54,71 A17,17 0 1,1 54,37 Z"/>
+  <line x1="67" y1="67" x2="85" y2="85" stroke="#81C784" stroke-width="13" stroke-linecap="round"/>
 </svg>
