@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 31+: launch splash screen on the app's dark theme, so opening the
+         app never flashes white. These two attributes require API 31, so they
+         live here (not in values/themes.xml) — lint NewApi fails the build
+         if they are declared for lower API levels. -->
+    <style name="Theme.EmbengQ" parent="Theme.EmbengQ.Base">
+        <item name="android:windowSplashScreenBackground">#121212</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
