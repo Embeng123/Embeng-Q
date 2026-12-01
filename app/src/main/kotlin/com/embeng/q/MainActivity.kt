@@ -66,6 +66,12 @@ class MainActivity : Activity() {
     private lateinit var accountDetailsText: TextView
     private lateinit var accountButton: MaterialButton
     private var accountMessage = ""
+    // Cached result of the (native) registration check. The first
+    // Usqueandroid call loads the ~11 MB gojni .so on the calling thread,
+    // so it must never run on the main thread during startup.
+    private var accountValid: Boolean? = null
+    private var accountCheckDone = false
+    private var appsPage: View? = null
     private var accountDetailsVersion: Pair<Long, Long>? = null
     private var accountDetails: String? = null
     private lateinit var logText: TextView
@@ -132,7 +138,23 @@ class MainActivity : Activity() {
         refreshAppList()
         refreshState()
         resetSpeedMeter()
-        if (!hasValidRegistration() && !accountRegistrationBusy.get()) registerAccount()
+        warmUpAccountCheck()
+    }
+
+    // Loads the native Go core (first Usqueandroid call pulls in libgojni.so)
+    // and checks the WARP registration off the main thread, so the first
+    // frame is not blocked by it. The account UI refreshes once done.
+    private fun warmUpAccountCheck() {
+        executor.execute {
+            val valid = hasValidRegistration()
+            handler.post {
+                if (isDestroyed || isFinishing) return@post
+                accountValid = valid
+                accountCheckDone = true
+                updateAccountUi()
+                if (!valid && !accountRegistrationBusy.get()) registerAccount()
+            }
+        }
     }
 
     override fun onStart() {
@@ -191,16 +213,22 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.ic_brand_shield)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(22), dp(26)).apply { rightMargin = dp(10) })
-        toolbar.addView(TextView(this).apply {
+        val brandTitle = TextView(this).apply {
             text = SpannableString("Embeng-Q").apply {
                 setSpan(ForegroundColorSpan(cyan), 6, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             textSize = 24f
-            typeface = brandTypeface
             letterSpacing = -0.025f
             setTextColor(Color.WHITE)
             contentDescription = "Embeng-Q"
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        toolbar.addView(brandTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        // The 400 KB brand font parses on first use; load it off the main
+        // thread and swap it in after the first frame instead of blocking it.
+        executor.execute {
+            val tf = brandTypeface
+            handler.post { if (!isDestroyed) brandTitle.typeface = tf }
+        }
         languageButton = secondaryButton(if (useEnglish) "EN ▾" else "ID ▾").apply {
             contentDescription = tr("Pilih bahasa. Saat ini Bahasa Indonesia", "Choose language. Currently English")
             setTextColor(cyan)
@@ -248,22 +276,45 @@ class MainActivity : Activity() {
             tabs.addView(b, LinearLayout.LayoutParams(dp(104), -1).apply { if (index < tabsList.lastIndex) rightMargin = dp(4) })
         }
 
+        // Created eagerly (cheap single views): loadSavedState(), connectVpn()
+        // and the search listener below need them even before the Apps tab
+        // is ever opened. The rest of the Apps page stays lazy.
+        splitModeSwitch = MaterialSwitch(this).apply {
+            text = tr("Hanya aplikasi yang dipilih", "Only selected apps")
+            textSize = 13f
+            setTextColor(textColor)
+            minimumHeight = dp(48)
+            setPadding(0, 0, 0, 0)
+            setOnCheckedChangeListener { _, _ ->
+                markDirty(); saveSelectedApps(); refreshAppList()
+            }
+        }
+        appSearchInput = input(tr("Nama aplikasi atau paket", "App name or package"))
+
         val homePage = buildHomePage()
-        val appsPage = buildAppsPage()
+        appsPage = null
         root.addView(MaterialDivider(this).apply { dividerColor = outline })
         root.addView(buildConnectionBar(), LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
-        val pages = listOf(homePage, appsPage)
+        // The Apps page (ListView + search + buttons) is only built when the
+        // tab is first opened, so startup does not pay for a page the user
+        // may never look at.
+        fun pageAt(index: Int): View = if (index == 0) homePage else appsPage ?: buildAppsPage().also { appsPage = it }
         fun showIndex(index: Int) {
-            val safe = index.coerceIn(0, pages.lastIndex)
+            val safe = index.coerceIn(0, 1)
             currentPageIndex = safe
             tabsList.forEachIndexed { i, b -> setTabSelected(b, i == safe) }
-            if (safe == 1) ensureAppsLoaded()
+            val page = pageAt(safe)
+            if (safe == 1) {
+                val wasLoaded = appsLoaded
+                ensureAppsLoaded()
+                if (wasLoaded) refreshAppList()
+            }
             pageHost.removeAllViews()
-            val page = if (safe == 0) pageScroll(pages[safe]) else pages[safe].apply {
+            val shown = if (safe == 0) pageScroll(page) else page.apply {
                 (parent as? ViewGroup)?.removeView(this)
             }
-            pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
+            pageHost.addView(shown, FrameLayout.LayoutParams(-1, -1))
         }
 
         overviewTab.setOnClickListener { showIndex(0) }
@@ -308,7 +359,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 if (TunnelState.snapshot.isActive || Usqueandroid.isRunning()) {
                     toast(tr("Putuskan VPN sebelum mengganti akun", "Disconnect VPN before replacing the account"))
-                } else if (hasValidRegistration()) {
+                } else if (accountValid == true) {
                     android.app.AlertDialog.Builder(this@MainActivity)
                         .setTitle(tr("Buat ulang akun WARP?", "Create a new WARP account?"))
                         .setMessage(tr("Akun lama akan diganti setelah pendaftaran baru berhasil.", "The existing account will be replaced after registration succeeds."))
@@ -438,20 +489,9 @@ class MainActivity : Activity() {
 
     private fun buildAppsPage(): View {
         val content = pageContent()
-        splitModeSwitch = MaterialSwitch(this).apply {
-            text = tr("Hanya aplikasi yang dipilih", "Only selected apps")
-            textSize = 13f
-            setTextColor(textColor)
-            minimumHeight = dp(48)
-            setPadding(0, 0, 0, 0)
-            setOnCheckedChangeListener { _, _ ->
-                markDirty(); saveSelectedApps(); refreshAppList()
-            }
-        }
         modeHint = infoLine("").apply { textSize = 12f }
         content.addView(splitModeSwitch)
         content.addView(modeHint, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        appSearchInput = input(tr("Nama aplikasi atau paket", "App name or package"))
         appCountText = infoLine(tr("0 dipilih", "0 selected")).apply { textSize = 12f; maxLines = 2 }
         content.addView(outlinedField(tr("Cari aplikasi", "Search apps"), appSearchInput))
         val appActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -654,6 +694,7 @@ class MainActivity : Activity() {
         }
     }
     private fun refreshAppList() {
+        if (appsPage == null) return
         if (!::appListContainer.isInitialized) return
         if (!appsLoaded) { appCountText.text = tr("Daftar aplikasi dimuat saat membuka Aplikasi", "App list loads when opening Apps"); return }
         val visible = visibleApps()
@@ -753,10 +794,11 @@ class MainActivity : Activity() {
     }
     private fun updateAccountUi() {
         val busy = accountRegistrationBusy.get()
-        val valid = hasValidRegistration()
+        val valid = accountValid == true
         accountStatusText.text = when {
             busy -> tr("Mendaftarkan akun WARP…", "Registering WARP account…")
             accountMessage.isNotBlank() -> accountMessage
+            !accountCheckDone -> tr("Memeriksa akun…", "Checking account…")
             valid -> tr("Akun WARP siap digunakan", "WARP account is ready")
             else -> tr("Belum ada akun. Hubungkan internet lalu coba daftar.", "No account yet. Connect to the internet and try registering.")
         }
@@ -791,6 +833,8 @@ class MainActivity : Activity() {
             }
             pending.delete()
             accountRegistrationBusy.set(false)
+            accountValid = hasValidRegistration()
+            accountCheckDone = true
             handler.post {
                 if (isFinishing || isDestroyed) {
                     return@post
@@ -800,7 +844,7 @@ class MainActivity : Activity() {
                     tr("Akun WARP siap digunakan", "WARP account is ready")
                 } else {
                     tr("Pendaftaran gagal. Periksa internet lalu coba lagi.", "Registration failed. Check your internet connection and retry.") +
-                        if (hasValidRegistration()) tr(" Akun lama tetap tersedia.", " The existing account is still available.") else ""
+                        if (accountValid == true) tr(" Akun lama tetap tersedia.", " The existing account is still available.") else ""
                 }
                 updateAccountUi()
                 if (outcome.isSuccess && connectAfter) requestVpnAndStart()
@@ -835,7 +879,6 @@ class MainActivity : Activity() {
         }.getOrNull()
     }
     private fun updateSpeedLine() {
-        updateAccountUi()
         if (!::speedText.isInitialized) return
         val snapshot = TunnelState.snapshot
         if (snapshot.phase != TunnelPhase.CONNECTED) { resetSpeedMeter(); return }
@@ -883,7 +926,7 @@ class MainActivity : Activity() {
         saveInputs()
         if (TunnelState.snapshot.isActive) { toast(tr("Sudah berjalan", "Already running")); return }
         if (splitModeSwitch.isChecked && selectedPackagesForVpn().isEmpty()) { toast(tr("Pilih setidaknya satu aplikasi", "Select at least one app")); log(tr("Di mode pisah, pilih setidaknya satu aplikasi sebelum terhubung", "Select at least one app before connecting in split mode")); refreshState(tr("Tidak ada aplikasi dipilih", "No apps selected")); return }
-        if (!hasValidRegistration()) {
+        if (accountValid != true) {
             registerAccount(connectAfter = true)
             return
         }
@@ -932,7 +975,7 @@ class MainActivity : Activity() {
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_VPN && resultCode == RESULT_OK) { if (hasValidRegistration()) requestVpnAndStart() else connectVpn() }
+        if (requestCode == REQ_VPN && resultCode == RESULT_OK) { if (accountValid == true) requestVpnAndStart() else connectVpn() }
         else if (requestCode == REQ_VPN) toast(tr("Izin VPN ditolak", "VPN permission denied"))
     }
 }
