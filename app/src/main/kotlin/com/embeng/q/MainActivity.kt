@@ -377,7 +377,35 @@ class MainActivity : Activity() {
         content.addView(sectionTitle(tr("AKUN WARP", "WARP ACCOUNT")))
         content.addView(accountCard)
         logText = TextView(this)
+        content.addView(buildCopyrightFooter())
         return content
+    }
+
+    // Discreet copyright footer, same as EmbengV: dim text + tappable link.
+    private fun buildCopyrightFooter(): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(24), dp(16), dp(24))
+            addView(TextView(this@MainActivity).apply {
+                text = "© 2026 Embeng"
+                textSize = 12f
+                setTextColor(subText)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "t.me/embengx"
+                textSize = 12f
+                setTextColor(green)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+                setOnClickListener {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/embengx")))
+                    }.onFailure { toast("t.me/embengx") }
+                }
+            })
+        }
     }
 
     private fun buildConnectionBar(): View {
