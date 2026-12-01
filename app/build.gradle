@@ -31,6 +31,7 @@ android {
                 storePassword releaseSigning['ANDROID_KEYSTORE_PASSWORD']
                 keyAlias releaseSigning['ANDROID_KEY_ALIAS']
                 keyPassword releaseSigning['ANDROID_KEY_PASSWORD']
+                storeType "JKS"
             }
         }
     }
