@@ -4,17 +4,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Bold "Q" in the app's green, on the dark background from
-         @color/ic_launcher_background. Clean at small sizes: no tiny text. -->
+    <!-- Dark background baked into the foreground itself, so the icon stays
+         on the app's dark theme even where only the foreground layer is shown
+         (launch splash screen, APK installer, themed icons). -->
+    <path
+        android:fillColor="#121212"
+        android:pathData="M0,0 H108 V108 H0 Z" />
+    <!-- Solid bold "Q" in the app's green, like EmbengV's block letter. -->
+    <path
+        android:fillColor="#81C784"
+        android:fillType="evenOdd"
+        android:pathData="M54,24 A30,30 0 1,1 54,84 A30,30 0 1,1 54,24 Z M54,37 A17,17 0 1,1 54,71 A17,17 0 1,1 54,37 Z" />
     <path
         android:fillColor="@android:color/transparent"
         android:strokeColor="#81C784"
-        android:strokeWidth="10"
-        android:pathData="M54,28 A26,26 0 1,1 54,80 A26,26 0 1,1 54,28 Z" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#81C784"
-        android:strokeWidth="10"
+        android:strokeWidth="13"
         android:strokeLineCap="round"
-        android:pathData="M68,68 L80,82" />
+        android:pathData="M67,67 L85,85" />
 </vector>
